@@ -20,6 +20,9 @@ export default function HomeScreen({ status, nextSchedule, onStop, onFill, busy,
 
   const activeZoneLabel = status.activeZone ? zoneNames[status.activeZone] || status.activeZone.replace('_', ' ') : 'Ninguna';
   const modeLabel = status.mode === 'idle' ? 'Sistema inactivo' : status.mode === 'filling_tank' ? 'Llenando estanque' : `Regando ${activeZoneLabel}`;
+  const wellValve = status.wellValve || (status.wellPump === 'on' ? 'open' : 'closed');
+  const tankValve = status.tankValve || (status.irrigationPump === 'on' ? 'open' : 'closed');
+  const valveLabel = valve => (valve === 'open' ? 'Abierta' : 'Cerrada');
 
   return (
     <section className="screen home-screen">
@@ -28,12 +31,12 @@ export default function HomeScreen({ status, nextSchedule, onStop, onFill, busy,
         <div className="status-pill">{modeLabel}</div>
         <div className="status-grid">
           <div className="status-item">
-            <span>Pozo</span>
-            <strong>{status.wellPump === 'on' ? 'Encendida' : 'Apagada'}</strong>
+            <span>Válvula pozo</span>
+            <strong>{valveLabel(wellValve)}</strong>
           </div>
           <div className="status-item">
-            <span>Riego</span>
-            <strong>{status.irrigationPump === 'on' ? 'Encendida' : 'Apagada'}</strong>
+            <span>Válvula estanque</span>
+            <strong>{valveLabel(tankValve)}</strong>
           </div>
           <div className="status-item">
             <span>Regando</span>

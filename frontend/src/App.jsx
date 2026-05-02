@@ -7,8 +7,9 @@ import ZonesScreen from './components/ZonesScreen';
 import ScheduleScreen from './components/ScheduleScreen';
 import EventsScreen from './components/EventsScreen';
 import MoreScreen from './components/MoreScreen';
+import LoginScreen from './components/LoginScreen';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:3000';
+const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.PROD ? 'https://api.fgjose.com' : 'http://localhost:3000');
 
 const zoneNames = {
   nogales_1: 'Nogales 1',
@@ -31,11 +32,17 @@ const isConnectionError = error =>
   error?.message === 'Failed to fetch' ||
   error?.message === 'NetworkError when attempting to fetch resource.';
 
-const fetchJson = async (url, options = {}) => {
-  const response = await fetch(url, options);
+const TOKEN_STORAGE_KEY = 'ifarm_auth_token';
+
+const fetchJson = async (url, options = {}, token = null) => {
+  const headers = {
+    ...(options.headers || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const response = await fetch(url, { ...options, headers });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = body?.error || `${response.status} ${response.statusText}`;
+    const message = body?.error?.message || body?.error || `${response.status} ${response.statusText}`;
     const err = new Error(message);
     err.status = response.status;
     throw err;
@@ -55,7 +62,7 @@ const initialForm = {
 function App() {
   const [screen, setScreen] = useState('home');
   const [zones, setZones] = useState([]);
-  const [status, setStatus] = useState({ wellPump: 'off', irrigationPump: 'off', mode: 'idle', activeZone: null, alarms: [] });
+  const [status, setStatus] = useState({ wellValve: 'closed', tankValve: 'closed', mode: 'idle', activeZone: null, alarms: [] });
   const [events, setEvents] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [theme, setTheme] = useState('day');
@@ -69,11 +76,24 @@ function App() {
   const [form, setForm] = useState(initialForm);
   const [editScheduleId, setEditScheduleId] = useState(null);
   const [lastRefresh, setLastRefresh] = useState(null);
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
+  const [loginError, setLoginError] = useState(null);
+  const [loginBusy, setLoginBusy] = useState(false);
+
+  const clearSession = () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setAuthToken(null);
+    setHasLoaded(false);
+    setZones([]);
+    setEvents([]);
+    setSchedules([]);
+    setStatus({ wellValve: 'closed', tankValve: 'closed', mode: 'idle', activeZone: null, alarms: [] });
+  };
 
   const handleError = fetchError => {
     setProcessingMessage(null);
     if (isConnectionError(fetchError)) {
-      const message = 'No se pudo conectar con el backend. Verifica que backend esté corriendo en http://localhost:3000';
+      const message = `No se pudo conectar con el backend. Verifica la conexión con ${API_BASE}`;
       if (hasLoaded) {
         setWarning(message);
       } else {
@@ -81,9 +101,39 @@ function App() {
       }
     } else if (fetchError?.status === 409) {
       setWarning('No se puede abrir otra zona mientras una ya está regando.');
+    } else if (fetchError?.status === 401) {
+      clearSession();
+      setLoginError('Sesión expirada. Ingresa nuevamente.');
     } else {
       setError(fetchError?.message || 'Error de conexión');
     }
+  };
+
+  const handleLogin = async (username, password) => {
+    try {
+      setLoginBusy(true);
+      setLoginError(null);
+      const result = await fetchJson(`${API_BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, result.token);
+      setAuthToken(result.token);
+      setError(null);
+      setWarning(null);
+    } catch (loginFetchError) {
+      setLoginError(loginFetchError?.message || 'No se pudo ingresar.');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (authToken) {
+      await fetchJson(`${API_BASE}/api/auth/logout`, { method: 'POST' }, authToken).catch(() => null);
+    }
+    clearSession();
   };
 
   const validateSchedule = payload => {
@@ -117,10 +167,10 @@ function App() {
     }
     try {
       const [zonesData, statusData, eventsData, schedulesData] = await Promise.all([
-        fetchJson(`${API_BASE}/api/zones`),
-        fetchJson(`${API_BASE}/api/system/status`),
-        fetchJson(`${API_BASE}/api/events`),
-        fetchJson(`${API_BASE}/api/schedules`),
+        fetchJson(`${API_BASE}/api/zones`, {}, authToken),
+        fetchJson(`${API_BASE}/api/system/status`, {}, authToken),
+        fetchJson(`${API_BASE}/api/events`, {}, authToken),
+        fetchJson(`${API_BASE}/api/schedules`, {}, authToken),
       ]);
       setZones(zonesData);
       setStatus(statusData);
@@ -138,16 +188,20 @@ function App() {
   };
 
   useEffect(() => {
+    if (!authToken) {
+      setLoading(false);
+      return undefined;
+    }
     refreshData();
     const timer = setInterval(refreshData, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [authToken]);
 
   const handleAction = async (url, options, successMessage, processingLabel = 'Procesando comando...') => {
     try {
       setBusy(true);
       setProcessingMessage(processingLabel);
-      const result = await fetchJson(url, options);
+      const result = await fetchJson(url, options, authToken);
       setError(null);
       setWarning(null);
       if (successMessage) {
@@ -164,22 +218,32 @@ function App() {
     }
   };
 
-  const openZone = zoneId => handleAction(`${API_BASE}/api/zones/${zoneId}/open`, { method: 'POST' }, 'Riego iniciado.', 'Iniciando riego...');
-  const closeZone = zoneId => handleAction(`${API_BASE}/api/zones/${zoneId}/close`, { method: 'POST' }, 'Riego detenido.', 'Deteniendo riego...');
-  const runZone = zoneId =>
+  const openZone = zoneId =>
     handleAction(
-      `${API_BASE}/api/zones/${zoneId}/run`,
+      `${API_BASE}/api/system/irrigate`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ durationSeconds: 10 }),
+        body: JSON.stringify({ zoneId }),
+      },
+      'Riego iniciado.',
+      'Iniciando riego...'
+    );
+  const closeZone = () => handleAction(`${API_BASE}/api/system/stop`, { method: 'POST' }, 'Riego detenido.', 'Deteniendo riego...');
+  const runZone = zoneId =>
+    handleAction(
+      `${API_BASE}/api/system/irrigate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zoneId, durationSeconds: 10 }),
       },
       'Prueba de riego iniciada.',
       'Iniciando prueba de riego...'
     );
   const fillTank = () =>
     handleAction(
-      `${API_BASE}/api/tank/fill`,
+      `${API_BASE}/api/system/fill-tank`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -220,7 +284,7 @@ function App() {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-      });
+      }, authToken);
       setError(null);
       setWarning(null);
       setSuccess(successMessage);
@@ -306,6 +370,10 @@ function App() {
 
   const themeClass = theme === 'night' ? 'theme-night' : 'theme-day';
 
+  if (!authToken) {
+    return <LoginScreen onLogin={handleLogin} error={loginError} busy={loginBusy} />;
+  }
+
   return (
     <div className={`app-shell ${themeClass}`}>
       <Header alarms={alarmsCount} />
@@ -371,7 +439,14 @@ function App() {
             busy={busy}
           />
         )}
-        {screen === 'more' && <MoreScreen theme={theme} onToggleTheme={() => setTheme(prev => (prev === 'day' ? 'night' : 'day'))} />}
+        {screen === 'more' && (
+          <MoreScreen
+            theme={theme}
+            apiBase={API_BASE}
+            onLogout={handleLogout}
+            onToggleTheme={() => setTheme(prev => (prev === 'day' ? 'night' : 'day'))}
+          />
+        )}
       </main>
 
       <BottomNav activeScreen={screen} onChange={onScreenChange} />

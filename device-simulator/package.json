@@ -1,0 +1,22 @@
+{
+  "name": "device-simulator",
+  "version": "1.0.0",
+  "description": "Development-only fake hardware LED simulator for Farm Irrigation.",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node src/server.js",
+    "start": "node src/server.js"
+  },
+  "keywords": [
+    "irrigation",
+    "simulator",
+    "hardware"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1"
+  }
+}

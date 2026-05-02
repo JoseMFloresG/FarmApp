@@ -1,4 +1,4 @@
-export default function MoreScreen({ theme, onToggleTheme }) {
+export default function MoreScreen({ theme, apiBase, onToggleTheme, onLogout }) {
   return (
     <section className="screen more-screen">
       <div className="screen-title-row">
@@ -16,9 +16,16 @@ export default function MoreScreen({ theme, onToggleTheme }) {
       </div>
 
       <div className="more-card">
+        <div className="screen-title">Sesión</div>
+        <button className="secondary-button" onClick={onLogout}>
+          Cerrar sesión
+        </button>
+      </div>
+
+      <div className="more-card">
         <div className="screen-title">Servidor</div>
-        <p>Backend: http://localhost:3000</p>
-        <p>Conexión esperada en este puerto</p>
+        <p>Backend: {apiBase}</p>
+        <p>La app usa este servidor central.</p>
       </div>
 
       <div className="more-card">

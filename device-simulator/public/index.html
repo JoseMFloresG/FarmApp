@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Device Simulator</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="simulator-shell">
+      <header class="simulator-header">
+        <div>
+          <p class="eyebrow">Fake hardware valves</p>
+          <h1>Device Simulator</h1>
+        </div>
+        <span id="connection" class="connection">Waiting</span>
+      </header>
+
+      <section class="board">
+        <div class="controller">
+          <div class="chip">
+            <span>ESP32 / STM32</span>
+          </div>
+          <div class="pin-row">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="led-grid">
+          <div class="led-card">
+            <span id="well-led" class="led"></span>
+            <div>
+              <strong>Válvula Pozo</strong>
+              <p id="well-state">Cerrada</p>
+            </div>
+          </div>
+          <div class="led-card">
+            <span id="tank-led" class="led"></span>
+            <div>
+              <strong>Válvula Estanque</strong>
+              <p id="tank-state">Cerrada</p>
+            </div>
+          </div>
+          <div class="led-card">
+            <span id="fill-led" class="led"></span>
+            <div>
+              <strong>Llenado estanque</strong>
+              <p id="fill-state">Inactivo</p>
+            </div>
+          </div>
+          <div class="led-card">
+            <span class="led"></span>
+            <div>
+              <strong>Modo</strong>
+              <p id="mode-state">idle</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="zones">
+        <h2>Válvulas de zona</h2>
+        <div id="zones" class="zone-list"></div>
+      </section>
+
+      <section class="debug">
+        <div>
+          <h2>Última señal</h2>
+          <p id="timestamp">Sin datos</p>
+          <p>Zona activa: <span id="active-zone">Ninguna</span></p>
+          <p>Comando: <span id="last-command">Sin comandos</span></p>
+        </div>
+        <button id="reset" type="button">Reset LEDs</button>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
